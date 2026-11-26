@@ -1,4 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Class-Based Input Masking (Bootstrap 5.3.8 & jQuery)</title>
+  <!-- Bootstrap 5.3.8 CSS -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light py-5">
 
+  <div class="container">
+    <div class="row justify-content-center">
+      <div class="col-md-7 col-lg-6">
+        <div class="card shadow-sm">
+          <div class="card-header bg-primary text-white">
+            <h5 class="mb-0">Masked Input Demo</h5>
+          </div>
+
+          <div class="card-body">
+            <form id="demoForm" novalidate>
+
+              <!-- 1. Pre-filled Mobile Number: masks first 5 chars with '*' -->
+              <div class="mb-3">
+                <label for="mobile" class="form-label">Mobile Number (Pre-filled, 5 chars masked with <code>*</code>)</label>
+                <div class="input-group">
+                  <input
+                    type="text"
+                    class="form-control"
+                    id="mobile"
+                    name="mobile"
+                    value="9876543210"
+                    maxlength="10"
+                    data-mask="true"
+                    data-mask-length="5"
+                    data-mask-char="*"
+                    placeholder="Enter 10-digit mobile"
+                    required
+                  >
+                  <button class="btn btn-outline-secondary toggle-mask-btn" type="button" data-target="#mobile">
+                    Show
+                  </button>
+                </div>
+                <div class="form-text">Pre-filled with <code>9876543210</code>. Displays as <code>*****43210</code>.</div>
+              </div>
+
+              <!-- 2. Aadhaar Number: masks first 8 chars with 'X' -->
+              <div class="mb-3">
+                <label for="aadhaar" class="form-label">Aadhaar Number (8 chars masked with <code>X</code>)</label>
+                <input
+                  type="text"
+                  class="form-control"
+                  id="aadhaar"
+                  name="aadhaar"
+                  maxlength="12"
+                  data-mask="true"
+                  data-mask-length="8"
+                  data-mask-char="X"
+                  placeholder="Enter 12-digit Aadhaar"
+                >
+                <div class="form-text">First 8 characters masked with <code>X</code>.</div>
+              </div>
+
+              <!-- 3. Account Number: masks last 4 chars with '#' -->
+              <div class="mb-3">
+                <label for="account" class="form-label">Account Number (Last 4 chars masked with <code>#</code>)</label>
+                <input
+                  type="text"
+                  class="form-control"
+                  id="account"
+                  name="account"
+                  value="112233445566"
+                  maxlength="12"
+                  data-mask="true"
+                  data-mask-length="4"
+                  data-mask-char="#"
+                  data-mask-position="end"
+                  placeholder="Enter 12-digit Account No."
+                >
+                <div class="form-text">Uses <code>data-mask-position="end"</code>.</div>
+              </div>
+
+              <!-- Action Buttons -->
+              <div class="d-flex gap-2 flex-wrap">
+                <button type="submit" class="btn btn-primary">Submit Form</button>
+                <button type="button" id="readValuesBtn" class="btn btn-outline-dark">Read .val() / .value</button>
+                <button type="button" id="setValBtn" class="btn btn-outline-success">Set Mobile via .val()</button>
+                <button type="reset" class="btn btn-outline-secondary">Reset</button>
+              </div>
+            </form>
+
+            <!-- Output Preview -->
+            <div id="outputBox" class="alert alert-secondary mt-4 mb-0 d-none">
+              <h6 class="alert-heading mb-2" id="outputTitle">Output</h6>
+              <pre id="outputContent" class="mb-0 small"></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- jQuery & Bootstrap 5.3.8 JS -->
+  <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
+
+  <script>
+    /**
+     * Class-based InputMasker
+     * Masks display value while keeping .value, jQuery .val(), and form submissions unmasked.
+     */
+    class InputMasker {
+      static nativeValueDescriptor = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        'value'
+      );
+
+      constructor(element, options = {}) {
+        this.el = element instanceof jQuery ? element[0] : element;
+        if (!this.el || this.el._inputMasker) return;
+
+        // Read config from data attributes with fallbacks
+        this.maskLength = parseInt(
+          options.maskLength ?? this.el.dataset.maskLength ?? 5,
+          10
+        );
+        this.maskChar = (options.maskChar ?? this.el.dataset.maskChar ?? '*').charAt(0);
+        this.maskPosition = (options.maskPosition ?? this.el.dataset.maskPosition ?? 'start').toLowerCase();
+        this.maxLength = this.el.maxLength > 0 ? this.el.maxLength : null;
+        this.isRevealed = false;
+
+        // Capture pre-filled value before overriding .value
+        this.initialValue = this._enforceMaxLength(this._getNativeValue());
+        this.rawValue = this.initialValue;
+        this.prevDisplayValue = '';
+
+        this._overrideValueProperty();
+        this._bindEvents();
+        this.render();
+
+        // Store reference on DOM element & jQuery data
+        this.el._inputMasker = this;
+        $(this.el).data('inputMasker', this);
+      }
+
+      // --- Native DOM value helpers (bypass our overridden getter/setter) ---
+      _getNativeValue() {
+        return InputMasker.nativeValueDescriptor.get.call(this.el);
+      }
+
+      _setNativeValue(val) {
+        InputMasker.nativeValueDescriptor.set.call(this.el, val);
+      }
+
+      _enforceMaxLength(val) {
+        const str = val == null ? '' : String(val);
+        return this.maxLength ? str.slice(0, this.maxLength) : str;
+      }
+
+      // --- Override element.value so BOTH el.value and $(el).val() use rawValue ---
+      _overrideValueProperty() {
+        const self = this;
+        Object.defineProperty(this.el, 'value', {
+          configurable: true,
+          enumerable: true,
+          get() {
+            return self.rawValue;
+          },
+          set(newVal) {
+            self.rawValue = self._enforceMaxLength(newVal);
+            self.render();
+          }
+        });
+      }
+
+      // --- Format raw value into masked display string ---
+      formatMasked(value) {
+        if (this.isRevealed || !value || this.maskLength <= 0) return value;
+
+        const len = value.length;
+        const count = Math.min(len, this.maskLength);
+        const mask = this.maskChar.repeat(count);
+
+        if (this.maskPosition === 'end') {
+          return value.slice(0, len - count) + mask;
+        }
+        // Default: 'start' (e.g., *****67890)
+        return mask + value.slice(count);
+      }
+
+      // --- Render masked (or revealed) value to the input box ---
+      render(cursorPos = null) {
+        const display = this.formatMasked(this.rawValue);
+        this._setNativeValue(display);
+        this.prevDisplayValue = display;
+
+        if (cursorPos !== null && document.activeElement === this.el) {
+          const safePos = Math.min(cursorPos, display.length);
+          this.el.setSelectionRange(safePos, safePos);
+        }
+      }
+
+      // --- Reconstruct rawValue accurately on typing, backspace, delete, cut, or paste ---
+      _handleInput() {
+        const newDisplay = this._getNativeValue();
+        const cursorPos = this.el.selectionStart ?? newDisplay.length;
+
+        if (this.isRevealed) {
+          this.rawValue = this._enforceMaxLength(newDisplay);
+          this.render(cursorPos);
+          return;
+        }
+
+        const oldDisplay = this.prevDisplayValue;
+        const oldLen = oldDisplay.length;
+        const newLen = newDisplay.length;
+
+        // Find matching suffix anchored at or after cursorPos
+        let suffix = 0;
+        while (
+          suffix < oldLen &&
+          newLen - 1 - suffix >= cursorPos &&
+          oldDisplay[oldLen - 1 - suffix] === newDisplay[newLen - 1 - suffix]
+        ) {
+          suffix++;
+        }
+
+        const oldEnd = oldLen - suffix;
+        const newEnd = newLen - suffix;
+
+        // Find matching prefix before the edited range
+        let prefix = 0;
+        const maxPrefix = Math.min(oldEnd, newEnd);
+        while (prefix < maxPrefix && oldDisplay[prefix] === newDisplay[prefix]) {
+          prefix++;
+        }
+
+        const insertedText = newDisplay.slice(prefix, newEnd);
+        const updatedRaw = this.rawValue.slice(0, prefix) + insertedText + this.rawValue.slice(oldEnd);
+
+        this.rawValue = this._enforceMaxLength(updatedRaw);
+        this.render(Math.min(cursorPos, this.rawValue.length));
+      }
+
+      // --- Bind input, formdata (submission), and reset events ---
+      _bindEvents() {
+        $(this.el).on('input.inputMasker', () => this._handleInput());
+
+        if (this.el.form) {
+          // Ensures native form POST/GET and new FormData(form) send rawValue
+          this.el.form.addEventListener('formdata', (e) => {
+            if (this.el.name && !this.el.disabled) {
+              e.formData.set(this.el.name, this.rawValue);
+            }
+          });
+
+          // Ensures form reset restores the pre-filled initial value masked
+          $(this.el.form).on('reset.inputMasker', () => {
+            setTimeout(() => {
+              this.rawValue = this.initialValue;
+              this.render();
+            }, 0);
+          });
+        }
+      }
+
+      // --- Public method to toggle visibility ---
+      toggleReveal() {
+        this.isRevealed = !this.isRevealed;
+        this.render();
+        return this.isRevealed;
+      }
+
+      // --- Auto-initialize all matching inputs ---
+      static initAll(selector = '[data-mask="true"]') {
+        const instances = [];
+        $(selector).each(function () {
+          instances.push(new InputMasker(this));
+        });
+        return instances;
+      }
+    }
+
+    // --- Usage & Demo Handlers ---
+    $(function () {
+      // 1. Auto-initialize all inputs with data-mask="true"
+      InputMasker.initAll();
+
+      const showOutput = (title, data) => {
+        $('#outputTitle').text(title);
+        $('#outputContent').text(typeof data === 'string' ? data : JSON.stringify(data, null, 2));
+        $('#outputBox').removeClass('d-none');
+      };
+
+      // 2. Toggle Show / Hide button
+      $('.toggle-mask-btn').on('click', function () {
+        const target = $($(this).data('target'));
+        const masker = target.data('inputMasker');
+        if (masker) {
+          const revealed = masker.toggleReveal();
+          $(this).text(revealed ? 'Hide' : 'Show');
+        }
+      });
+
+      // 3. Test reading via jQuery .val() and native .value
+      $('#readValuesBtn').on('click', function () {
+        showOutput('Actual Values via .val() & .value', {
+          'jQuery $("#mobile").val()': $('#mobile').val(),
+          'Native mobile.value': document.getElementById('mobile').value,
+          'jQuery $("#aadhaar").val()': $('#aadhaar').val(),
+          'jQuery $("#account").val()': $('#account').val()
+        });
+      });
+
+      // 4. Test setting a value programmatically via .val()
+      $('#setValBtn').on('click', function () {
+        $('#mobile').val('9123456789');
+        showOutput('Programmatic Set', 'Updated #mobile via .val("9123456789"). Input shows *****56789.');
+      });
+
+      // 5. Test form submission (FormData & jQuery .serialize())
+      $('#demoForm').on('submit', function (e) {
+        e.preventDefault();
+
+        const formDataObj = Object.fromEntries(new FormData(this).entries());
+        const serialized = $(this).serialize();
+
+        showOutput('Form Submitted Payload (Unmasked)', {
+          FormData: formDataObj,
+          'jQuery .serialize()': serialized
+        });
+      });
+    });
+  </script>
+</body>
+</html>
+
+
+
+#########
 Added. Here is the updated list with new point:
 
 *Development Tasks:*

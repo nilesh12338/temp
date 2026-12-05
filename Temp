@@ -68,6 +68,23 @@ export function getCurrentStep(stages: ApplicationStages): CurrentStep {
 }
 
 
+
+------
+const apiResponse: ApplicationStages = {
+  stage1: 'Y',
+  stage2: 'Y',
+  stage3: 'Y',
+  stage4: 'N',
+  stage5: null,
+  stage6: null,
+  stage7: null,
+  stage8: null,
+  stage9: null,
+};
+
+const currentStep = getCurrentStep(apiResponse);
+console.log('Current Step:', currentStep); // Output: 2
+
 ####
 // 2. Toggle Show / Hide button (Eye Icon)
 $('.toggle-mask-btn').on('click', function () {

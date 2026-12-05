@@ -1,4 +1,74 @@
 
+export type StageStatus = 'Y' | 'N' | null;
+
+export interface ApplicationStages {
+  stage1: StageStatus;
+  stage2: StageStatus;
+  stage3: StageStatus;
+  stage4: StageStatus;
+  stage5: StageStatus;
+  stage6: StageStatus;
+  stage7: StageStatus;
+  stage8: StageStatus;
+  stage9: StageStatus;
+}
+
+export type CurrentStep = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
+/**
+ * Determines the current application step (1 to 7) from stage completion flags.
+ * Evaluates in reverse order (stage9 -> stage1) so later progress wins.
+ */
+export function getCurrentStep(stages: ApplicationStages): CurrentStep {
+  const {
+    stage1,
+    stage2,
+    stage3,
+    stage4,
+    stage5,
+    stage6,
+    stage7,
+    stage8,
+    stage9,
+  } = stages;
+
+  // Step 7: stage9 is completed ('Y')
+  if (stage9 === 'Y') {
+    return 7;
+  }
+
+  // Step 6: stage9 is 'N' or null (note: if stage8/stage7 are 'Y', those take priority below)
+  if (stage9 === 'N' || stage9 === null) {
+    // Check higher completed stages first if stage9 is not yet 'Y'
+    if (stage8 === 'Y') {
+      return 5;
+    }
+    if (stage7 === 'Y') {
+      return 4;
+    }
+    if (stage6 === 'Y' && stage5 === 'Y' && stage4 === 'Y') {
+      return 3;
+    }
+    if (stage3 === 'Y' && stage2 === 'Y') {
+      return 2;
+    }
+    if (stage1 === 'Y') {
+      return 1;
+    }
+    return 6;
+  }
+
+  // Fallback for any other combination where earlier stages are completed
+  if (stage8 === 'Y') return 5;
+  if (stage7 === 'Y') return 4;
+  if (stage6 === 'Y' && stage5 === 'Y' && stage4 === 'Y') return 3;
+  if (stage3 === 'Y' && stage2 === 'Y') return 2;
+
+  return 1;
+}
+
+
+####
 // 2. Toggle Show / Hide button (Eye Icon)
 $('.toggle-mask-btn').on('click', function () {
   const target = $($(this).data('target'));

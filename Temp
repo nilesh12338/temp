@@ -1,4 +1,94 @@
+export type StageStatus = 'Y' | 'N' | null;
 
+export interface ApplicationStages {
+  stage1: StageStatus;
+  stage2: StageStatus;
+  stage3: StageStatus;
+  stage4: StageStatus;
+  stage5: StageStatus;
+  stage6: StageStatus;
+  stage7: StageStatus;
+  stage8: StageStatus;
+  stage9: StageStatus;
+  stage10?: StageStatus;
+  isFinalSubmit?: StageStatus | boolean;
+}
+
+export type CurrentStep = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
+function isYes(value: StageStatus | boolean | undefined): boolean {
+  return value === 'Y' || value === true;
+}
+
+function isNo(value: StageStatus | boolean | undefined): boolean {
+  return value === 'N' || value === false;
+}
+
+/**
+ * Determines the current application step (1 to 7) based on stage flags
+ * and final submission status, evaluated from highest to lowest.
+ */
+export function getCurrentStep(stages: ApplicationStages): CurrentStep {
+  const finalSubmitFlag =
+    stages.isFinalSubmit !== undefined ? stages.isFinalSubmit : stages.stage10;
+
+  // Step 7: Final submit is 'Y'
+  if (isYes(finalSubmitFlag)) {
+    return 7;
+  }
+
+  // Step 6: Final submit is 'N'
+  if (isNo(finalSubmitFlag)) {
+    return 6;
+  }
+
+  // Step 5: Stage9 (UploadDocuments)
+  if (stages.stage9 === 'Y') {
+    return 5;
+  }
+
+  // Step 4: Stage8 (CollateralSecurityDetails) or Stage7 (LoanDetails)
+  if (stages.stage8 === 'Y' || stages.stage7 === 'Y') {
+    return 4;
+  }
+
+  // Step 3: Stage6 (BankStatementDetails), Stage5 (IncomeTaxReturn), or Stage4 (GSTDetails)
+  if (
+    stages.stage6 === 'Y' ||
+    stages.stage5 === 'Y' ||
+    stages.stage4 === 'Y'
+  ) {
+    return 3;
+  }
+
+  // Step 2: Stage3 (AssociateDetails) or Stage2 (PromotorDetails)
+  if (stages.stage3 === 'Y' || stages.stage2 === 'Y') {
+    return 2;
+  }
+
+  // Step 1: Stage1 (BasicEntity) / default
+  return 1;
+}
+
+
+-------
+const apiResponse: ApplicationStages = {
+  stage1: 'Y',
+  stage2: 'Y',
+  stage3: 'N',
+  stage4: null,
+  stage5: null,
+  stage6: null,
+  stage7: null,
+  stage8: null,
+  stage9: null,
+  stage10: null,
+  isFinalSubmit: null,
+};
+
+console.log('Current Step:', getCurrentStep(apiResponse)); // Output: 2
+
+&&&&&&&
 export type StageStatus = 'Y' | 'N' | null;
 
 export interface ApplicationStages {
